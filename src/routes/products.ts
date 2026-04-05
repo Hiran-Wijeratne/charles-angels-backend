@@ -4,7 +4,7 @@ import {
   getProducts, getProduct, compareProducts,
   createProduct, updateProduct, deleteProduct,
 } from '../controllers/productController';
-import { authenticate, requireAdmin } from '../middleware/auth';
+import { authenticate, requireStaff } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 
 const router = Router();
@@ -31,9 +31,9 @@ router.get('/compare',   compareProducts);
 // GET /api/products/:id
 router.get('/:id',       getProduct);
 
-// Admin-only mutations
-router.post('/',   authenticate, requireAdmin, validate(productSchema), createProduct);
-router.put('/:id', authenticate, requireAdmin, updateProduct);
-router.delete('/:id', authenticate, requireAdmin, deleteProduct);
+// Staff/admin mutations
+router.post('/',   authenticate, requireStaff, validate(productSchema), createProduct);
+router.put('/:id', authenticate, requireStaff, validate(productSchema.partial()), updateProduct);
+router.delete('/:id', authenticate, requireStaff, deleteProduct);
 
 export default router;

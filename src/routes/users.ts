@@ -32,8 +32,9 @@ const addressSchema = z.object({
   isDefault:    z.boolean().optional(),
 });
 
-router.get('/profile',                             getProfile);
-router.put('/profile', validate(updateProfileSchema), updateProfile);
+router.get('/profile',                               getProfile);
+router.put('/profile',   validate(updateProfileSchema), updateProfile);
+router.patch('/profile', validate(updateProfileSchema), updateProfile);
 router.put('/password', validate(updatePasswordSchema), updatePassword);
 
 router.get('/addresses',                             getAddresses);

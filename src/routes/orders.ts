@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { placeOrder, getOrders, getOrder, updateOrderStatus } from '../controllers/orderController';
-import { authenticate, requireAdmin } from '../middleware/auth';
+import { placeOrder, getOrders, getOrder, updateOrderStatus, cancelOrder } from '../controllers/orderController';
+import { authenticate, requireAdmin, requireStaff } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 
 const router = Router();
@@ -34,7 +34,9 @@ router.post('/',          validate(placeOrderSchema), placeOrder);
 router.get('/',           getOrders);
 // GET    /api/orders/:id
 router.get('/:id',        getOrder);
-// PUT    /api/orders/:id/status  (admin only)
-router.put('/:id/status', requireAdmin, validate(updateStatusSchema), updateOrderStatus);
+// POST   /api/orders/:id/cancel  (owner only)
+router.post('/:id/cancel', cancelOrder);
+// PUT    /api/orders/:id/status  (staff/admin)
+router.put('/:id/status', requireStaff, validate(updateStatusSchema), updateOrderStatus);
 
 export default router;

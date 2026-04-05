@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { eq, and, avg, count } from 'drizzle-orm';
+import { eq, and, avg, count, ne, desc } from 'drizzle-orm';
 import { db } from '../db';
-import { reviews, products } from '../db/schema';
+import { reviews, products, users, orders, orderItems } from '../db/schema';
 import { sendSuccess, sendError } from '../utils/response';
 import { AuthRequest } from '../middleware/auth';
 
@@ -14,10 +14,14 @@ export const getProductReviews = async (req: AuthRequest, res: Response): Promis
       rating:    reviews.rating,
       comment:   reviews.comment,
       createdAt: reviews.createdAt,
+      updatedAt: reviews.updatedAt,
       userId:    reviews.userId,
+      userName:  users.name,
     })
     .from(reviews)
-    .where(eq(reviews.productId, productId));
+    .innerJoin(users, eq(reviews.userId, users.id))
+    .where(eq(reviews.productId, productId))
+    .orderBy(desc(reviews.createdAt));
 
   sendSuccess(res, rows);
 };
@@ -28,6 +32,25 @@ export const addReview = async (req: AuthRequest, res: Response): Promise<void> 
 
   const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
   if (!product) { sendError(res, 'Product not found', 404); return; }
+
+  // Only allow reviews from customers who have ordered this product
+  const [orderedItem] = await db
+    .select({ id: orderItems.id })
+    .from(orderItems)
+    .innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .where(
+      and(
+        eq(orders.userId, req.user!.userId),
+        eq(orderItems.productId, productId),
+        ne(orders.status, 'cancelled'),
+      ),
+    )
+    .limit(1);
+
+  if (!orderedItem) {
+    sendError(res, 'You can only review products you have purchased', 403);
+    return;
+  }
 
   const [existing] = await db
     .select()
@@ -42,20 +65,7 @@ export const addReview = async (req: AuthRequest, res: Response): Promise<void> 
     .values({ userId: req.user!.userId, productId, rating, comment })
     .returning();
 
-  // Recompute product rating + review count
-  const [stats] = await db
-    .select({ avgRating: avg(reviews.rating), total: count() })
-    .from(reviews)
-    .where(eq(reviews.productId, productId));
-
-  await db
-    .update(products)
-    .set({
-      rating:      parseFloat(stats.avgRating ?? '0').toFixed(2),
-      reviewCount: Number(stats.total),
-      updatedAt:   new Date(),
-    })
-    .where(eq(products.id, productId));
+  await recomputeRating(productId);
 
   sendSuccess(res, review, 'Review submitted', 201);
 };
@@ -72,27 +82,37 @@ export const updateReview = async (req: AuthRequest, res: Response): Promise<voi
 
   if (!updated) { sendError(res, 'Review not found', 404); return; }
 
-  // Recompute
-  const [stats] = await db
-    .select({ avgRating: avg(reviews.rating), total: count() })
-    .from(reviews)
-    .where(eq(reviews.productId, updated.productId));
-
-  await db
-    .update(products)
-    .set({ rating: parseFloat(stats.avgRating ?? '0').toFixed(2), reviewCount: Number(stats.total), updatedAt: new Date() })
-    .where(eq(products.id, updated.productId));
-
+  await recomputeRating(updated.productId);
   sendSuccess(res, updated, 'Review updated');
 };
 
 export const deleteReview = async (req: AuthRequest, res: Response): Promise<void> => {
   const reviewId = parseInt(String(req.params.id), 10);
-  const deleted  = await db
+  const [deleted] = await db
     .delete(reviews)
     .where(and(eq(reviews.id, reviewId), eq(reviews.userId, req.user!.userId)))
     .returning();
 
-  if (!deleted.length) { sendError(res, 'Review not found', 404); return; }
+  if (!deleted) { sendError(res, 'Review not found', 404); return; }
+
+  await recomputeRating(deleted.productId);
   sendSuccess(res, null, 'Review deleted');
 };
+
+// ─── Internal ─────────────────────────────────────────────────────────────────
+
+async function recomputeRating(productId: number) {
+  const [stats] = await db
+    .select({ avgRating: avg(reviews.rating), total: count() })
+    .from(reviews)
+    .where(eq(reviews.productId, productId));
+
+  await db
+    .update(products)
+    .set({
+      rating:      parseFloat(stats.avgRating ?? '0').toFixed(2),
+      reviewCount: Number(stats.total),
+      updatedAt:   new Date(),
+    })
+    .where(eq(products.id, productId));
+}

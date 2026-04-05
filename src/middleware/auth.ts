@@ -21,9 +21,28 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
   }
 };
 
+// Attaches user if a valid token is present, but never blocks the request
+export const optionalAuthenticate = (req: AuthRequest, _res: Response, next: NextFunction): void => {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    try { req.user = verifyAccessToken(authHeader.split(' ')[1]); } catch { /* ignore */ }
+  }
+  next();
+};
+
+// Requires admin role only (e.g. role management)
 export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction): void => {
   if (req.user?.role !== 'admin') {
     sendError(res, 'Admin access required', 403);
+    return;
+  }
+  next();
+};
+
+// Requires admin or supporting_staff
+export const requireStaff = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  if (req.user?.role !== 'admin' && req.user?.role !== 'supporting_staff') {
+    sendError(res, 'Staff access required', 403);
     return;
   }
   next();

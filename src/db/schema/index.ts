@@ -16,7 +16,7 @@ import { relations } from 'drizzle-orm';
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
-export const userRoleEnum = pgEnum('user_role', ['customer', 'admin']);
+export const userRoleEnum = pgEnum('user_role', ['customer', 'supporting_staff', 'admin']);
 export const orderStatusEnum = pgEnum('order_status', [
   'pending',
   'processing',
@@ -47,12 +47,13 @@ export const users = pgTable('users', {
 ]);
 
 export const usersRelations = relations(users, ({ many }) => ({
-  addresses:     many(addresses),
-  cart:          many(cart),
-  orders:        many(orders),
-  reviews:       many(reviews),
-  wishlist:      many(wishlist),
-  refreshTokens: many(refreshTokens),
+  addresses:      many(addresses),
+  cart:           many(cart),
+  orders:         many(orders),
+  reviews:        many(reviews),
+  wishlist:       many(wishlist),
+  refreshTokens:  many(refreshTokens),
+  supportTickets: many(supportTickets),
 }));
 
 // ─── Addresses ────────────────────────────────────────────────────────────────
@@ -210,6 +211,32 @@ export const reviews = pgTable('reviews', {
 export const reviewsRelations = relations(reviews, ({ one }) => ({
   user:    one(users,    { fields: [reviews.userId],    references: [users.id] }),
   product: one(products, { fields: [reviews.productId], references: [products.id] }),
+}));
+
+// ─── Support Tickets ──────────────────────────────────────────────────────────
+
+export const ticketCategoryEnum = pgEnum('ticket_category', ['complaint', 'return', 'feedback', 'other']);
+export const ticketStatusEnum   = pgEnum('ticket_status',   ['open', 'in_progress', 'resolved', 'closed']);
+
+export const supportTickets = pgTable('support_tickets', {
+  id:        serial('id').primaryKey(),
+  userId:    integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  name:      varchar('name',     { length: 100 }).notNull(),
+  email:     varchar('email',    { length: 255 }).notNull(),
+  category:  ticketCategoryEnum('category').notNull(),
+  orderRef:  varchar('order_ref', { length: 100 }),
+  subject:   varchar('subject',  { length: 200 }).notNull(),
+  message:   text('message').notNull(),
+  status:    ticketStatusEnum('status').default('open').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => [
+  index('support_tickets_user_id_idx').on(t.userId),
+  index('support_tickets_status_idx').on(t.status),
+]);
+
+export const supportTicketsRelations = relations(supportTickets, ({ one }) => ({
+  user: one(users, { fields: [supportTickets.userId], references: [users.id] }),
 }));
 
 // ─── Wishlist ─────────────────────────────────────────────────────────────────

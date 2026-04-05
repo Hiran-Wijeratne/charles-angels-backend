@@ -12,6 +12,9 @@ import reviewRoutes    from './routes/reviews';
 import wishlistRoutes  from './routes/wishlist';
 import dashboardRoutes from './routes/dashboard';
 import paymentRoutes   from './routes/payments';
+import contactRoutes   from './routes/contact';
+import adminRoutes     from './routes/admin';
+import uploadRoutes    from './routes/upload';
 import { errorHandler, notFound } from './middleware/errorHandler';
 
 const app  = express();
@@ -43,6 +46,9 @@ app.use('/api/reviews',   reviewRoutes);
 app.use('/api/wishlist',  wishlistRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/payments',  paymentRoutes);
+app.use('/api/contact',   contactRoutes);
+app.use('/api/admin',     adminRoutes);
+app.use('/api/upload',    uploadRoutes);
 
 // ─── Error Handling ───────────────────────────────────────────────────────────
 app.use(notFound);

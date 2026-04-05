@@ -82,7 +82,8 @@ export const getOrders = async (req: AuthRequest, res: Response): Promise<void> 
     .where(eq(orders.userId, req.user!.userId))
     .orderBy(desc(orders.createdAt));
 
-  sendSuccess(res, userOrders);
+  const ordersWithItems = await Promise.all(userOrders.map((o) => getOrderById(o.id)));
+  sendSuccess(res, ordersWithItems.filter(Boolean));
 };
 
 export const getOrder = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -95,6 +96,24 @@ export const getOrder = async (req: AuthRequest, res: Response): Promise<void> =
     return;
   }
   sendSuccess(res, order);
+};
+
+export const cancelOrder = async (req: AuthRequest, res: Response): Promise<void> => {
+  const orderId = parseInt(String(req.params.id), 10);
+
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) { sendError(res, 'Order not found', 404); return; }
+  if (order.userId !== req.user!.userId) { sendError(res, 'Forbidden', 403); return; }
+  if (order.status === 'delivered') { sendError(res, 'Delivered orders cannot be cancelled', 400); return; }
+  if (order.status === 'cancelled') { sendError(res, 'Order is already cancelled', 400); return; }
+
+  const [updated] = await db
+    .update(orders)
+    .set({ status: 'cancelled', updatedAt: new Date() })
+    .where(eq(orders.id, orderId))
+    .returning();
+
+  sendSuccess(res, updated, 'Order cancelled successfully');
 };
 
 export const updateOrderStatus = async (req: AuthRequest, res: Response): Promise<void> => {
